@@ -1,7 +1,7 @@
 """
 Shared pytest fixtures for the Garden Guard Lambda test suite.
 
-All AWS calls are intercepted by moto so no real credentials are needed.
+All AWS calls are intercepted by moto so no real credentials are required.
 """
 
 import os
@@ -11,12 +11,18 @@ from moto import mock_aws
 
 
 TABLE_NAME = "garden-guard-image-metadata"
-FAKE_IMAGE_ID = "abc123def456" * 4  # 48-char hex stand-in
+
+# Two stable image IDs — same derivation as image_processor (SHA-256 of "bucket/key")
+import hashlib
+FAKE_IMAGE_ID   = hashlib.sha256(b"garden-guard-images-test/images/turkey1.jpg").hexdigest()
+FAKE_IMAGE_ID_2 = hashlib.sha256(b"garden-guard-images-test/images/turkey2.jpg").hexdigest()
+
+FAKE_BATCH_ID = "batch-sprint2-001"
 
 
 @pytest.fixture(autouse=True)
 def aws_credentials(monkeypatch):
-    """Prevent any accidental real AWS calls."""
+    """Block all real AWS calls."""
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
     monkeypatch.setenv("AWS_SECURITY_TOKEN", "testing")
@@ -27,8 +33,9 @@ def aws_credentials(monkeypatch):
 @pytest.fixture()
 def dynamodb_table(aws_credentials):
     """
-    Spin up a moto DynamoDB table that mirrors the Terraform schema
-    and yield the boto3 Table resource.
+    Moto DynamoDB table that mirrors the Terraform schema.
+    Yielded inside the mock_aws context so all boto3 calls within a test
+    hit the in-memory table.
     """
     with mock_aws():
         client = boto3.client("dynamodb", region_name="ap-southeast-2")
@@ -44,20 +51,30 @@ def dynamodb_table(aws_credentials):
         yield resource.Table(TABLE_NAME)
 
 
-@pytest.fixture()
-def seed_pending_item(dynamodb_table):
-    """
-    Insert a minimal PENDING item (as image_processor would create) so
-    annotation handlers have something to update.
-    """
-    dynamodb_table.put_item(
+def _seed_item(table, image_id: str, annotation_status: str = "NOT_STARTED") -> None:
+    """Insert a minimal item as image_processor would create it."""
+    table.put_item(
         Item={
-            "image_id":          FAKE_IMAGE_ID,
+            "image_id":          image_id,
             "s3_bucket":         "garden-guard-images-test",
-            "s3_key":            "images/test.jpg",
+            "s3_key":            f"images/{image_id[:8]}.jpg",
             "processing_status": "PENDING",
-            "annotation_status": "NOT_STARTED",
+            "annotation_status": annotation_status,
             "created_at":        "2026-01-01T00:00:00+00:00",
         }
     )
+
+
+@pytest.fixture()
+def seed_pending_item(dynamodb_table):
+    """Single PENDING item, returns the table."""
+    _seed_item(dynamodb_table, FAKE_IMAGE_ID)
+    return dynamodb_table
+
+
+@pytest.fixture()
+def seed_two_pending_items(dynamodb_table):
+    """Two PENDING items (simulates a two-image batch), returns the table."""
+    _seed_item(dynamodb_table, FAKE_IMAGE_ID)
+    _seed_item(dynamodb_table, FAKE_IMAGE_ID_2)
     return dynamodb_table
