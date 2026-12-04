@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-roboflow_api_key = os.getenv("ROBOFLOW_API_KEY")
+roboflow_api_key = os.getenv("ROBOFLOW_API_KEY")  # raw key for local dev; Lambda uses ROBOFLOW_API_KEY_SECRET (Secrets Manager ARN)
 roboflow_workspace = os.getenv("ROBOFLOW_WORKSPACE")
 roboflow_project = os.getenv("ROBOFLOW_PROJECT")
 

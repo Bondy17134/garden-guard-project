@@ -72,7 +72,7 @@ def lambda_handler(event, context):
             except ClientError as error:
                 code = error.response["Error"]["Code"]
 
-                if code == "ConditionCheckFailedException":
+                if code == "ConditionalCheckFailedException":
                     logger.info("Already recorded: %s", key)
                 else:
                     logger.exception("Failed to save metadata")
